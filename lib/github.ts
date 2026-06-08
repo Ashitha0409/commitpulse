@@ -401,9 +401,14 @@ type FetchOptions = {
 
 export const GITHUB_CACHE_TTL_MS = 5 * 60 * 1000;
 
+export interface FetchUserReposResult {
+  repos: GitHubRepo[];
+  truncated: boolean;
+}
+
 export const contributionsCache = new DistributedCache<ExtendedContributionData>(1000);
 const profileCache = new DistributedCache<GitHubUserProfile>(1000);
-const reposCache = new DistributedCache<GitHubRepo[]>(500);
+const reposCache = new DistributedCache<FetchUserReposResult>(500);
 const contributedReposCache = new DistributedCache<ContributedRepo[]>(500);
 
 interface GitHubUserProfile {
@@ -797,7 +802,7 @@ async function fetchProfileUncached(
 export async function fetchUserRepos(
   username: string,
   options: FetchOptions = {}
-): Promise<GitHubRepo[]> {
+): Promise<FetchUserReposResult> {
   const key = cacheKey('repos', username);
   const encodedUsername = encodeURIComponent(username);
 
@@ -813,7 +818,7 @@ async function fetchReposUncached(
   encodedUsername: string,
   key: string,
   options: FetchOptions
-): Promise<GitHubRepo[]> {
+): Promise<FetchUserReposResult> {
   const firstPageRes = await fetchWithRetry(
     `${GITHUB_REST_URL}/users/${encodedUsername}/repos?per_page=100&page=1&sort=pushed`,
     {
@@ -832,6 +837,7 @@ async function fetchReposUncached(
   const allRepos: GitHubRepo[] = firstPageRepos.map(sanitizeRepo);
 
   const MAX_PAGES = 3;
+  let truncated = false;
 
   if (firstPageRepos.length === 100) {
     const remainingPages = Array.from({ length: MAX_PAGES - 1 }, (_, i) => i + 2);
@@ -864,10 +870,15 @@ async function fetchReposUncached(
     for (const repos of pagesRepos) {
       allRepos.push(...repos);
     }
+
+    // If the last page returned a full 100 results, there are likely more repos
+    const lastPage = pagesRepos[pagesRepos.length - 1];
+    if (lastPage && lastPage.length === 100) {
+      truncated = true;
+    }
   }
 
-  if (!options.bypassCache) await reposCache.set(key, allRepos, GITHUB_CACHE_TTL_MS);
-  return allRepos;
+  return { repos: allRepos, truncated };
 }
 
 /* ==========================================================================
@@ -933,11 +944,12 @@ export async function getOrgDashboardData(
   orgName: string,
   options: FetchOptions = {}
 ): Promise<OrgDashboardData> {
-  const [profileData, reposData, membersOrError] = await Promise.all([
+  const [profileData, reposResult, membersOrError] = await Promise.all([
     fetchUserProfile(orgName, options),
     fetchUserRepos(orgName, options),
     fetchOrgMembers(orgName).catch((err) => err as Error),
   ]);
+  const reposData = reposResult.repos;
 
   if (profileData.type !== 'Organization')
     throw new Error('This endpoint is strictly for organizations.');
@@ -1006,6 +1018,7 @@ export async function getOrgDashboardData(
     isPartial,
   };
 }
+
 export function generateAchievements(
   totalContributions: number,
   currentStreak: number,
@@ -1438,7 +1451,8 @@ export async function getFullDashboardData(username: string, options: FetchOptio
     });
 
   const profileData = profileResult.value;
-  const reposData = reposResult.status === 'fulfilled' ? reposResult.value : [];
+  const reposData = reposResult.status === 'fulfilled' ? reposResult.value.repos : [];
+  const reposTruncated = reposResult.status === 'fulfilled' ? reposResult.value.truncated : false;
   const calendarData =
     calendarResult.status === 'fulfilled'
       ? calendarResult.value.calendar
@@ -1789,6 +1803,8 @@ export async function getFullDashboardData(username: string, options: FetchOptio
     hallOfFame: finalHallOfFame,
     graphData: { nodes, links },
     lastSyncedAt: calendarData.lastSyncedAt,
+    reposTruncated,
+    reposFetched: reposData.length,
   };
 }
 
@@ -1811,10 +1827,11 @@ export async function getWrappedData(
     signal: options?.signal,
   };
 
-  const [userData, repos] = await Promise.all([
+  const [userData, reposResult] = await Promise.all([
     fetchGitHubContributions(username, fetchOptions),
     fetchUserRepos(username, fetchOptions),
   ]);
+  const repos = reposResult.repos;
   const calendar = userData.calendar;
 
   const allDays = calendar.weeks.flatMap((w) => w.contributionDays);

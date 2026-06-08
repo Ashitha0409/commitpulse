@@ -81,6 +81,8 @@ export interface DashboardData {
   popularRepos?: Repository[];
   pinnedRepos?: Repository[];
   hallOfFame?: HallOfFameAward[];
+  reposTruncated?: boolean;
+  reposFetched?: number;
 }
 
 interface DashboardClientProps {
@@ -660,6 +662,33 @@ export default function DashboardClient({
           </button>
         </div>
       </div>
+
+      {/* Repo Truncation Warning */}
+      {initialData.reposTruncated && (
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-yellow-400/30 bg-yellow-400/10 px-4 py-3 text-sm text-yellow-700 dark:text-yellow-300">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="mt-0.5 shrink-0"
+          >
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+            <line x1="12" y1="9" x2="12" y2="13" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+          <span>
+            Showing data for <strong>{initialData.reposFetched} repositories</strong>. This account
+            has more repos than the current fetch limit — stats, languages, and achievements may be
+            incomplete.
+          </span>
+        </div>
+      )}
 
       {activeTab === 'pr-insights' ? (
         <PRInsightsClient username={username} />
