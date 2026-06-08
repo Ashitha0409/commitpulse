@@ -686,13 +686,13 @@ describe('fetchUserRepos', () => {
       ])
     );
 
-    const result = (await fetchUserRepos('octocat')) as unknown as Record<string, unknown>[];
+    const result = await fetchUserRepos('octocat');
 
-    expect(result[0].stargazers_count).toBe(10);
-    expect(result[0].language).toBe('TypeScript');
-    expect(result[0].id).toBeUndefined();
-    expect(result[0].private).toBeUndefined();
-    expect(result[0].owner).toBeUndefined();
+    expect(result.repos[0].stargazers_count).toBe(10);
+    expect(result.repos[0].language).toBe('TypeScript');
+    expect((result.repos[0] as unknown as Record<string, unknown>).id).toBeUndefined();
+    expect((result.repos[0] as unknown as Record<string, unknown>).private).toBeUndefined();
+    expect((result.repos[0] as unknown as Record<string, unknown>).owner).toBeUndefined();
   });
 
   it('returns a full three-repo payload with the expected star counts and languages', async () => {
@@ -713,7 +713,7 @@ describe('fetchUserRepos', () => {
       expect(repo.stargazers_count).toBe(mockedRepos[index].stargazers_count);
       expect(repo.language).toBe(mockedRepos[index].language);
     });
-    expect(result).toEqual(mockedRepos);
+    expect(result.repos).toEqual(mockedRepos);
   });
 
   it('encodes the username before using it in the REST repos path', async () => {
